@@ -132,6 +132,10 @@ The HTTP tool test uses a loopback-only server. It does not contact external tar
 - `tests/`: unit, integration, and API tests.
 - `docs/ARCHITECTURE.md`: security boundaries and data flow.
 
+## License and free local models
+
+Powerdoze is available under the MIT License. See `LICENSE` and `docs/AGENTIC.md` for free local setup with Ollama; no paid LLM service or API key is required.
+
 ## Current limitations
 
 The reference implementation uses in-process background tasks and SQLite. It is intended as a strong local or single-node foundation. Multi-replica deployments need a durable queue and shared database. Network isolation should be enforced with external egress controls in production.

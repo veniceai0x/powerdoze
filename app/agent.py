@@ -17,13 +17,22 @@ def chat(messages: list[dict], settings: Settings) -> str:
     if not settings.llm_url:
         raise AgentError("LLM is not configured")
     headers = {"Content-Type": "application/json"}
-    if settings.llm_api_key:
-        headers["Authorization"] = f"Bearer {settings.llm_api_key}"
-    payload = {
-        "model": settings.llm_model,
-        "messages": messages,
-        "temperature": 0.2,
-    }
+    if settings.llm_provider == "ollama":
+        payload = {
+            "model": settings.llm_model,
+            "messages": messages,
+            "stream": False,
+        }
+    elif settings.llm_provider == "openai":
+        if settings.llm_api_key:
+            headers["Authorization"] = f"Bearer {settings.llm_api_key}"
+        payload = {
+            "model": settings.llm_model,
+            "messages": messages,
+            "temperature": 0.2,
+        }
+    else:
+        raise AgentError(f"Unsupported LLM provider: {settings.llm_provider}")
     try:
         with httpx.Client(timeout=settings.llm_timeout) as client:
             response = client.post(settings.llm_url, json=payload, headers=headers)
@@ -34,10 +43,16 @@ def chat(messages: list[dict], settings: Settings) -> str:
         data = response.json()
     except ValueError as exc:
         raise AgentError("LLM returned invalid JSON") from exc
-    try:
-        content = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise AgentError("LLM response did not contain a message") from exc
+    if settings.llm_provider == "ollama":
+        try:
+            content = data["message"]["content"]
+        except (KeyError, TypeError) as exc:
+            raise AgentError("Ollama response did not contain a message") from exc
+    else:
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise AgentError("LLM response did not contain a message") from exc
     if not isinstance(content, str) or not content.strip():
         raise AgentError("LLM returned an empty message")
     return content.strip()

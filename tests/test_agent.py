@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from app.agent import AgentError, plan_with_agent, review_assessment
+from app.agent import AgentError, chat, plan_with_agent, review_assessment
 from app.models import AssessmentCreate
 from app.orchestrator import Orchestrator, OrchestratorError
 
@@ -73,3 +73,42 @@ def test_report_includes_agentic_review(monkeypatch, orchestrator, assessment_da
     assert report.agent_summary is not None
     assert "Agentic review" in report.markdown
     assert "Retest after remediation" in report.markdown
+
+
+def test_ollama_chat_needs_no_api_key(monkeypatch, settings):
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"message": {"content": "local summary"}}
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            del args, kwargs
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            del args
+
+        def post(self, url, json, headers):
+            captured["url"] = url
+            captured["json"] = json
+            captured["headers"] = headers
+            return Response()
+
+    monkeypatch.setattr("app.agent.httpx.Client", Client)
+    local_settings = replace(
+        settings,
+        llm_provider="ollama",
+        llm_url="http://127.0.0.1:11434/api/chat",
+        llm_api_key="",
+    )
+    result = chat([{"role": "user", "content": "hello"}], local_settings)
+    assert result == "local summary"
+    assert captured["json"]["stream"] is False
+    assert "Authorization" not in captured["headers"]

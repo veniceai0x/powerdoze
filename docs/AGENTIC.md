@@ -5,6 +5,21 @@ Powerdoze can use a chat-completions-compatible LLM for two controlled agentic s
 1. **Planner:** proposes scoped intents from the assessment goal and authorization context.
 2. **Reviewer:** summarizes captured evidence and operator-reviewed findings in the client report.
 
+## Free and local setup
+
+Powerdoze is distributed under the MIT License. You can run it without a paid LLM service by using Ollama locally:
+
+```bash
+ollama serve
+ollama pull llama3.2
+export POWERDOZE_LLM_PROVIDER=ollama
+export POWERDOZE_LLM_URL=http://127.0.0.1:11434/api/chat
+export POWERDOZE_LLM_MODEL=llama3.2
+unset POWERDOZE_LLM_API_KEY
+```
+
+Keep Ollama bound to loopback. Local Ollama requests do not use an API key.
+
 ## Configuration
 
 Set the LLM endpoint and optional credentials through environment variables:
