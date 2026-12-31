@@ -12,6 +12,8 @@ Powerdoze is an authorized-only multi-agent security assessment platform. A dete
 - Operator dashboard for proposals, approvals, worker status, evidence, and logs.
 - SQLite persistence with no external database required.
 - Decepticon-style local lab benchmarks with per-challenge evidence and aggregate scoring.
+- Client authorization metadata, audited approvals, findings, and client-ready remediation reports.
+- Optional LLM-powered planner and evidence reviewer with deterministic fallback and strict scope validation.
 
 ## Architecture
 
@@ -101,6 +103,24 @@ Run the loopback-only lab suite and generate a report:
 ```
 
 See `benchmark/README.md` for challenge definitions, scoring, output layout, and comparability notes. A generated baseline is checked in at `benchmark/results/baseline/`. The isolated XBOW provider and reproduction guide are in `benchmark/XBOW.md`; it has not been executed in this sandbox.
+## Client findings and reports
+
+Record an operator-reviewed finding and generate a client-ready Markdown report:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/assessments/<assessment-id>/findings \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Exposed debug endpoint",
+    "severity": "high",
+    "description": "The approved probe exposed a debug endpoint with sensitive configuration.",
+    "remediation": "Remove the debug endpoint and restrict access to authorized administrators."
+  }'
+
+curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>/report
+```
+
+See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety. For optional LLM planning and evidence review, see `docs/AGENTIC.md`.
 
 ## Tests
 
@@ -116,11 +136,16 @@ The HTTP tool and benchmark tests use loopback-only servers. They do not contact
 - `app/orchestrator.py`: assessment lifecycle and persistence.
 - `app/tools.py`: scope-checked tool implementations.
 - `app/executor.py`: local subprocess and Docker executors.
+- `app/reporting.py`: client-ready Markdown report rendering.
 - `app/api.py`: HTTP API.
 - `web/`: operator dashboard.
 - `benchmark/`: local lab providers, runner, scorer, and reports.
 - `tests/`: unit, integration, API, and benchmark tests.
 - `docs/ARCHITECTURE.md`: security boundaries and data flow.
+
+## License and free local models
+
+Powerdoze is available under the MIT License. See `LICENSE` and `docs/AGENTIC.md` for free local setup with Ollama; no paid LLM service or API key is required.
 
 ## Current limitations
 

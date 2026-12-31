@@ -112,12 +112,15 @@ function renderDetail() {
       <div class="detail-actions">
         ${statusBadge(assessment.status)}
         <button class="ghost small" data-action="refresh-detail" type="button">Refresh</button>
+        <button class="ghost small" data-action="report" type="button">Client report</button>
         ${canStart ? '<button class="primary small" data-action="start" type="button">Start worker</button>' : ""}
         ${canCancel ? '<button class="danger small" data-action="cancel" type="button">Cancel</button>' : ""}
       </div>
     </div>
     <div class="meta-grid">
       <div><span class="label">Scope</span><p>${escapeHtml(assessment.scope.join(", "))}</p></div>
+      <div><span class="label">Client</span><p>${escapeHtml(assessment.client_name || "Not specified")}</p></div>
+      <div><span class="label">Authorization reference</span><p>${escapeHtml(assessment.authorization_reference || "Not specified")}</p></div>
       <div><span class="label">Authorization</span><p>${escapeHtml(assessment.authorization)}</p></div>
       <div><span class="label">Rules of engagement</span><p>${escapeHtml(assessment.rules_of_engagement)}</p></div>
     </div>
@@ -133,6 +136,7 @@ function renderDetail() {
     </div>
     <div class="section-heading"><h3>Event log</h3></div>
     <ol class="event-log">${assessment.events.map((event) => `<li class="${escapeHtml(event.level)}"><time>${escapeHtml(formatDate(event.created_at))}</time><span>${escapeHtml(event.message)}</span></li>`).join("")}</ol>
+    <div id="client-report" class="client-report" hidden></div>
     <p id="detail-error" class="error" role="alert"></p>
   `;
 }
@@ -147,8 +151,11 @@ byId("assessment-form").addEventListener("submit", async (event) => {
     target: byId("target").value,
     scope,
     authorized_by: byId("authorized_by").value,
+    client_name: byId("client_name").value,
+    authorization_reference: byId("authorization_reference").value,
     authorization: byId("authorization").value,
     rules_of_engagement: byId("rules").value,
+    planner_mode: byId("planner_mode").value,
   };
   try {
     const created = await api("/api/assessments", { method: "POST", body: JSON.stringify(payload) });
@@ -188,6 +195,13 @@ byId("detail-panel").addEventListener("click", async (event) => {
   try {
     if (action === "refresh-detail") {
       await selectAssessment(state.selected.id);
+      return;
+    }
+    if (action === "report") {
+      const report = await api(`/api/assessments/${state.selected.id}/report`);
+      const container = byId("client-report");
+      container.innerHTML = `<h3>Client report</h3><pre>${escapeHtml(report.markdown)}</pre>`;
+      container.hidden = false;
       return;
     }
     if (action === "start") {

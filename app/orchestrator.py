@@ -2,6 +2,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
+from .agent import AgentError, plan_with_agent, review_assessment
 from .config import Settings
 from .db import Database
 from .executor import ExecutionResult, get_executor
@@ -11,10 +12,14 @@ from .models import (
     AssessmentSummary,
     EvidenceOut,
     EventOut,
+    FindingCreate,
+    FindingOut,
     IntentOut,
+    ReportOut,
 )
 from .planner import plan_assessment
-from .scope import Scope
+from .reporting import render_client_report
+from .scope import Scope, ScopeError
 
 
 def _now() -> str:
@@ -23,6 +28,14 @@ def _now() -> str:
 
 def _new_id() -> str:
     return uuid.uuid4().hex
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _parse_datetime(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
 
 
 class OrchestratorError(ValueError):
@@ -39,16 +52,28 @@ class Orchestrator:
 
     def create_assessment(self, data: AssessmentCreate) -> str:
         Scope(data.scope)
-        specs = plan_assessment(data.target, data.scope)
+        planner_note = "deterministic"
+        if data.planner_mode == "agentic" and not self.settings.llm_url:
+            raise OrchestratorError("Agentic planner requested but LLM is not configured", 422)
+        if data.planner_mode != "deterministic" and self.settings.llm_url:
+            try:
+                specs = plan_with_agent(data, self.settings)
+                planner_note = "agentic"
+            except (AgentError, ScopeError) as exc:
+                specs = plan_assessment(data.target, data.scope)
+                planner_note = f"deterministic fallback: {exc}"
+        else:
+            specs = plan_assessment(data.target, data.scope)
         assessment_id = _new_id()
         timestamp = _now()
         with self.db.transaction() as connection:
             connection.execute(
                 """
                 INSERT INTO assessments (
-                    id, goal, target, scope, authorized_by, authorization,
-                    rules_of_engagement, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, goal, target, scope, authorized_by, client_name,
+                    authorization_reference, authorization, rules_of_engagement,
+                    valid_from, valid_to, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     assessment_id,
@@ -56,8 +81,12 @@ class Orchestrator:
                     data.target,
                     json.dumps(data.scope),
                     data.authorized_by,
+                    data.client_name,
+                    data.authorization_reference,
                     data.authorization,
                     data.rules_of_engagement,
+                    _iso(data.valid_from),
+                    _iso(data.valid_to),
                     "pending_approval",
                     timestamp,
                     timestamp,
@@ -83,7 +112,7 @@ class Orchestrator:
                 )
             connection.execute(
                 "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
-                (assessment_id, "info", f"Planner proposed {len(specs)} intents; approval required", timestamp),
+                (assessment_id, "info", f"Planner proposed {len(specs)} intents ({planner_note}); approval required", timestamp),
             )
         return assessment_id
 
@@ -128,6 +157,8 @@ class Orchestrator:
                 input=json.loads(item["input_json"]),
                 status=item["status"],
                 approval_status=item["approval_status"],
+                approver=item["approver"],
+                decided_at=_parse_datetime(item["decided_at"]),
                 error=item["error"],
             )
             for item in self.db.fetch_all(
@@ -159,8 +190,12 @@ class Orchestrator:
             target=row["target"],
             scope=json.loads(row["scope"]),
             authorized_by=row["authorized_by"],
+            client_name=row["client_name"],
+            authorization_reference=row["authorization_reference"],
             authorization=row["authorization"],
             rules_of_engagement=row["rules_of_engagement"],
+            valid_from=_parse_datetime(row["valid_from"]),
+            valid_to=_parse_datetime(row["valid_to"]),
             status=row["status"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
@@ -178,10 +213,11 @@ class Orchestrator:
             raise OrchestratorError("Intent not found", 404)
         if intent.approval_status != "pending":
             raise OrchestratorError("Intent already has a decision", 409)
+        timestamp = _now()
         with self.db.transaction() as connection:
             connection.execute(
-                "UPDATE intents SET approval_status = ? WHERE id = ?",
-                (decision, intent_id),
+                "UPDATE intents SET approval_status = ?, approver = ?, decided_at = ? WHERE id = ?",
+                (decision, approver, timestamp, intent_id),
             )
             connection.execute(
                 "UPDATE assessments SET updated_at = ? WHERE id = ?",
@@ -235,6 +271,91 @@ class Orchestrator:
                 (assessment_id, "warning", "Assessment cancelled by operator", _now()),
             )
         return self.get_assessment(assessment_id)
+
+    def add_finding(self, assessment_id: str, data: FindingCreate) -> FindingOut:
+        self.get_assessment(assessment_id)
+        if data.intent_id:
+            intent = self.db.fetch_one(
+                "SELECT id FROM intents WHERE id = ? AND assessment_id = ?",
+                (data.intent_id, assessment_id),
+            )
+            if intent is None:
+                raise OrchestratorError("Intent not found in this assessment", 404)
+        finding_id = _new_id()
+        timestamp = _now()
+        with self.db.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO findings (
+                    id, assessment_id, intent_id, title, severity,
+                    description, remediation, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    finding_id,
+                    assessment_id,
+                    data.intent_id,
+                    data.title,
+                    data.severity,
+                    data.description,
+                    data.remediation,
+                    "open",
+                    timestamp,
+                ),
+            )
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "info", f"Finding recorded: {data.title} ({data.severity})", timestamp),
+            )
+        return FindingOut(
+            id=finding_id,
+            intent_id=data.intent_id,
+            title=data.title,
+            severity=data.severity,
+            description=data.description,
+            remediation=data.remediation,
+            status="open",
+            created_at=timestamp,
+        )
+
+    def _findings_for_assessment(self, assessment_id: str) -> list[FindingOut]:
+        return [
+            FindingOut(
+                id=row["id"],
+                intent_id=row["intent_id"],
+                title=row["title"],
+                severity=row["severity"],
+                description=row["description"],
+                remediation=row["remediation"],
+                status=row["status"],
+                created_at=row["created_at"],
+            )
+            for row in self.db.fetch_all(
+                "SELECT * FROM findings WHERE assessment_id = ? ORDER BY created_at, id",
+                (assessment_id,),
+            )
+        ]
+
+    def list_findings(self, assessment_id: str) -> list[FindingOut]:
+        self.get_assessment(assessment_id)
+        return self._findings_for_assessment(assessment_id)
+
+    def get_report(self, assessment_id: str) -> ReportOut:
+        detail = self.get_assessment(assessment_id)
+        findings = self._findings_for_assessment(assessment_id)
+        agent_summary = None
+        if self.settings.llm_url:
+            try:
+                agent_summary = review_assessment(detail, findings, self.settings)
+            except AgentError:
+                agent_summary = None
+        return ReportOut(
+            assessment_id=assessment_id,
+            client_name=detail.client_name,
+            markdown=render_client_report(detail, findings, agent_summary),
+            findings=findings,
+            agent_summary=agent_summary,
+        )
 
     def run_assessment(self, assessment_id: str) -> None:
         assessment = self.get_assessment(assessment_id)
