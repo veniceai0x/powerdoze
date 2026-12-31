@@ -6,7 +6,7 @@ def test_graph_links_assets_intents_evidence_and_findings(orchestrator, assessme
     detail = orchestrator.get_assessment(assessment_id)
     graph = orchestrator.get_graph(assessment_id)
     assert any(node["kind"] == "goal" for node in graph["nodes"])
-    assert len([node for node in graph["nodes"] if node["kind"] == "intent"]) == 3
+    assert len([node for node in graph["nodes"] if node["kind"] == "intent"]) == 4
     assert any(asset["kind"] == "host" and asset["value"] == "example.com" for asset in graph["assets"])
 
     scope_intent = detail.intents[0]

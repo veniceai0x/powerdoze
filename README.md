@@ -7,7 +7,7 @@ Powerdoze is an authorized-only multi-agent security assessment platform. A dete
 - Planner/worker orchestration with persistent assessments, intents, evidence, and events.
 - Default-deny target scope with exact hosts and subdomain wildcards.
 - Per-intent human approval before execution.
-- Safe tool set: authorization review, DNS resolution, and bounded HTTP probing.
+- Safe tool set: authorization review, DNS resolution, bounded HTTP probing, security-header checks, OpenAPI review, and GraphQL introspection.
 - Local subprocess execution for development and unprivileged Docker execution for isolated workers.
 - Operator dashboard for proposals, approvals, worker status, evidence, and logs.
 - SQLite persistence with no external database required.
@@ -121,7 +121,7 @@ curl -s -X POST http://127.0.0.1:8000/api/assessments/<assessment-id>/findings \
 curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>/report
 ```
 
-See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety. For optional LLM planning and evidence review, see `docs/AGENTIC.md`. For the bounded agentic loop and knowledge graphs, see `docs/AGENTIC_GRAPHS.md`.
+See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety. For optional LLM planning and evidence review, see `docs/AGENTIC.md`. For the bounded agentic loop and knowledge graphs, see `docs/AGENTIC_GRAPHS.md`. For safe bug-hunting tools, see `docs/BUG_HUNTING.md`. For complete installation, API, and workflow instructions, see `docs/USER_GUIDE.md`.
 
 ## Tests
 

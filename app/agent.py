@@ -81,7 +81,7 @@ def plan_with_agent(data: AssessmentCreate, settings: Settings, context: dict | 
         "scope": data.scope,
         "authorization": data.authorization,
         "rules_of_engagement": data.rules_of_engagement,
-        "instructions": "Return only a JSON array of at most four actionable intents after the mandatory scope review. Use only scope_review, dns_lookup, and http_probe. Every target must be inside the approved scope. Do not include commands or exploits.",
+        "instructions": "Return only a JSON array of at most four actionable intents after the mandatory scope review. Use only scope_review, dns_lookup, http_probe, header_check, openapi_review, and graphql_introspection. Use openapi_review for OpenAPI documents, graphql_introspection for GraphQL endpoints, and header_check for security headers. Every target must be inside the approved scope. Do not include commands or exploits.",
     }
     if context:
         prompt["context"] = context

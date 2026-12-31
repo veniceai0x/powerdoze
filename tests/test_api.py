@@ -25,7 +25,7 @@ def test_api_requires_approvals_then_runs_worker(tmp_path, monkeypatch, fake_exe
         assert created.status_code == 201
         assessment = created.json()
         assert assessment["status"] == "pending_approval"
-        assert len(assessment["intents"]) == 3
+        assert len(assessment["intents"]) == 4
         blocked = client.post(f"/api/assessments/{assessment['id']}/start")
         assert blocked.status_code == 409
         scope_intent = assessment["intents"][0]
