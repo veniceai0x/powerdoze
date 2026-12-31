@@ -13,6 +13,7 @@ class AssessmentCreate(BaseModel):
     authorization_reference: str = Field(default="", max_length=200)
     authorization: str = Field(min_length=10, max_length=2000)
     rules_of_engagement: str = Field(min_length=10, max_length=2000)
+    planner_mode: Literal["auto", "agentic", "deterministic"] = "auto"
     valid_from: datetime | None = None
     valid_to: datetime | None = None
 
@@ -132,3 +133,4 @@ class ReportOut(BaseModel):
     client_name: str
     markdown: str
     findings: list[FindingOut]
+    agent_summary: str | None = None

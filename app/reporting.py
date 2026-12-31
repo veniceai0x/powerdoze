@@ -11,7 +11,7 @@ def _date(value) -> str:
     return value.isoformat() if value else "Not specified"
 
 
-def render_client_report(assessment: AssessmentDetail, findings: list[FindingOut]) -> str:
+def render_client_report(assessment: AssessmentDetail, findings: list[FindingOut], agent_summary: str | None = None) -> str:
     counts = Counter(finding.severity for finding in findings)
     lines = [
         "# Client Security Assessment Report",
@@ -31,6 +31,8 @@ def render_client_report(assessment: AssessmentDetail, findings: list[FindingOut
     ]
     for severity in ("critical", "high", "medium", "low"):
         lines.append(f"| {severity} | {counts.get(severity, 0)} |")
+    if agent_summary:
+        lines.extend(["", "## Agentic review", "", agent_summary, ""])
     lines.extend(
         [
             "",

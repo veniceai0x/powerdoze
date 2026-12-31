@@ -12,6 +12,7 @@ Powerdoze is an authorized-only multi-agent security assessment platform. A dete
 - Operator dashboard for proposals, approvals, worker status, evidence, and logs.
 - SQLite persistence with no external database required.
 - Client authorization metadata, audited approvals, findings, and client-ready remediation reports.
+- Optional LLM-powered planner and evidence reviewer with deterministic fallback and strict scope validation.
 
 ## Architecture
 
@@ -109,7 +110,7 @@ curl -s -X POST http://127.0.0.1:8000/api/assessments/<assessment-id>/findings \
 curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>/report
 ```
 
-See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety.
+See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety. For optional LLM planning and evidence review, see `docs/AGENTIC.md`.
 
 ## Tests
 

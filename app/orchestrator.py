@@ -2,6 +2,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
+from .agent import AgentError, plan_with_agent, review_assessment
 from .config import Settings
 from .db import Database
 from .executor import ExecutionResult, get_executor
@@ -18,7 +19,7 @@ from .models import (
 )
 from .planner import plan_assessment
 from .reporting import render_client_report
-from .scope import Scope
+from .scope import Scope, ScopeError
 
 
 def _now() -> str:
@@ -51,7 +52,18 @@ class Orchestrator:
 
     def create_assessment(self, data: AssessmentCreate) -> str:
         Scope(data.scope)
-        specs = plan_assessment(data.target, data.scope)
+        planner_note = "deterministic"
+        if data.planner_mode == "agentic" and not self.settings.llm_url:
+            raise OrchestratorError("Agentic planner requested but LLM is not configured", 422)
+        if data.planner_mode != "deterministic" and self.settings.llm_url:
+            try:
+                specs = plan_with_agent(data, self.settings)
+                planner_note = "agentic"
+            except (AgentError, ScopeError) as exc:
+                specs = plan_assessment(data.target, data.scope)
+                planner_note = f"deterministic fallback: {exc}"
+        else:
+            specs = plan_assessment(data.target, data.scope)
         assessment_id = _new_id()
         timestamp = _now()
         with self.db.transaction() as connection:
@@ -100,7 +112,7 @@ class Orchestrator:
                 )
             connection.execute(
                 "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
-                (assessment_id, "info", f"Planner proposed {len(specs)} intents; approval required", timestamp),
+                (assessment_id, "info", f"Planner proposed {len(specs)} intents ({planner_note}); approval required", timestamp),
             )
         return assessment_id
 
@@ -331,11 +343,18 @@ class Orchestrator:
     def get_report(self, assessment_id: str) -> ReportOut:
         detail = self.get_assessment(assessment_id)
         findings = self._findings_for_assessment(assessment_id)
+        agent_summary = None
+        if self.settings.llm_url:
+            try:
+                agent_summary = review_assessment(detail, findings, self.settings)
+            except AgentError:
+                agent_summary = None
         return ReportOut(
             assessment_id=assessment_id,
             client_name=detail.client_name,
-            markdown=render_client_report(detail, findings),
+            markdown=render_client_report(detail, findings, agent_summary),
             findings=findings,
+            agent_summary=agent_summary,
         )
 
     def run_assessment(self, assessment_id: str) -> None:

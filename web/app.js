@@ -155,6 +155,7 @@ byId("assessment-form").addEventListener("submit", async (event) => {
     authorization_reference: byId("authorization_reference").value,
     authorization: byId("authorization").value,
     rules_of_engagement: byId("rules").value,
+    planner_mode: byId("planner_mode").value,
   };
   try {
     const created = await api("/api/assessments", { method: "POST", body: JSON.stringify(payload) });
