@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS assessments (
     authorization_reference TEXT NOT NULL DEFAULT '',
     authorization TEXT NOT NULL,
     rules_of_engagement TEXT NOT NULL,
+    planner_mode TEXT NOT NULL DEFAULT 'auto',
+    loop_round INTEGER NOT NULL DEFAULT 0,
     valid_from TEXT,
     valid_to TEXT,
     status TEXT NOT NULL,
@@ -58,6 +60,42 @@ CREATE TABLE IF NOT EXISTS findings (
     FOREIGN KEY (assessment_id) REFERENCES assessments(id),
     FOREIGN KEY (intent_id) REFERENCES intents(id)
 );
+CREATE TABLE IF NOT EXISTS assets (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    value TEXT NOT NULL,
+    parent_id TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(kind, value),
+    FOREIGN KEY (parent_id) REFERENCES assets(id)
+);
+CREATE TABLE IF NOT EXISTS exploration_nodes (
+    id TEXT PRIMARY KEY,
+    assessment_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ref_id TEXT,
+    label TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (assessment_id) REFERENCES assessments(id)
+);
+CREATE TABLE IF NOT EXISTS exploration_edges (
+    id TEXT PRIMARY KEY,
+    assessment_id TEXT NOT NULL,
+    from_node_id TEXT NOT NULL,
+    to_node_id TEXT NOT NULL,
+    relation TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (assessment_id) REFERENCES assessments(id),
+    FOREIGN KEY (from_node_id) REFERENCES exploration_nodes(id),
+    FOREIGN KEY (to_node_id) REFERENCES exploration_nodes(id)
+);
+CREATE TABLE IF NOT EXISTS exploration_anchors (
+    exploration_node_id TEXT NOT NULL,
+    asset_id TEXT NOT NULL,
+    PRIMARY KEY (exploration_node_id, asset_id),
+    FOREIGN KEY (exploration_node_id) REFERENCES exploration_nodes(id),
+    FOREIGN KEY (asset_id) REFERENCES assets(id)
+);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     assessment_id TEXT NOT NULL,
@@ -95,6 +133,8 @@ class Database:
     def init(self) -> None:
         with self.transaction() as connection:
             connection.executescript(SCHEMA)
+            _ensure_column(connection, "assessments", "planner_mode", "TEXT NOT NULL DEFAULT 'auto'")
+            _ensure_column(connection, "assessments", "loop_round", "INTEGER NOT NULL DEFAULT 0")
             _ensure_column(connection, "assessments", "client_name", "TEXT NOT NULL DEFAULT ''")
             _ensure_column(connection, "assessments", "authorization_reference", "TEXT NOT NULL DEFAULT ''")
             _ensure_column(connection, "assessments", "valid_from", "TEXT")

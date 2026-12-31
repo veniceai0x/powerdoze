@@ -41,7 +41,7 @@ Assessments accept `planner_mode`:
 - `agentic`: require the agentic planner. If the model is unavailable or returns invalid output, Powerdoze records a deterministic fallback event.
 - `deterministic`: always use the built-in planner.
 
-Every agentic intent is validated before it is stored. Only `scope_review`, `dns_lookup`, and `http_probe` are allowed. DNS hosts and HTTP URLs must remain inside the approved scope, and the scope review intent is always first.
+Every agentic intent is validated before it is stored. Allowed tools are `scope_review`, `dns_lookup`, `http_probe`, `header_check`, `openapi_review`, and `graphql_introspection`. DNS hosts and HTTP URLs must remain inside the approved scope, and the scope review intent is always first.
 
 ## Evidence review
 

@@ -10,7 +10,7 @@ def test_assessment_lifecycle_captures_evidence(orchestrator, assessment_data):
     assessment_id = orchestrator.create_assessment(AssessmentCreate(**assessment_data))
     detail = orchestrator.get_assessment(assessment_id)
     assert detail.status == "pending_approval"
-    assert len(detail.intents) == 3
+    assert len(detail.intents) == 4
     with pytest.raises(OrchestratorError):
         orchestrator.start_assessment(assessment_id)
     scope_intent = detail.intents[0]
@@ -23,7 +23,7 @@ def test_assessment_lifecycle_captures_evidence(orchestrator, assessment_data):
     assert final.status == "completed"
     assert len(final.evidence) == 1
     assert final.intents[0].status == "completed"
-    assert [intent.status for intent in final.intents[1:]] == ["skipped", "skipped"]
+    assert [intent.status for intent in final.intents[1:]] == ["skipped", "skipped", "skipped"]
 
 
 def test_worker_failure_marks_assessment_failed(db, settings, assessment_data):

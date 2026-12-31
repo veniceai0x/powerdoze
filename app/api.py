@@ -78,6 +78,11 @@ def list_findings(assessment_id: str, request: Request) -> list[FindingOut]:
     return request.app.state.orchestrator.list_findings(assessment_id)
 
 
+@router.get("/assessments/{assessment_id}/graph")
+def get_graph(assessment_id: str, request: Request) -> dict:
+    return request.app.state.orchestrator.get_graph(assessment_id)
+
+
 @router.get("/assessments/{assessment_id}/report", response_model=ReportOut)
 def get_report(assessment_id: str, request: Request) -> ReportOut:
     return request.app.state.orchestrator.get_report(assessment_id)

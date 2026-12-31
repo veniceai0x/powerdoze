@@ -71,7 +71,7 @@ def _json_content(content: str):
         raise AgentError("LLM did not return valid JSON") from exc
 
 
-def plan_with_agent(data: AssessmentCreate, settings: Settings) -> list[IntentSpec]:
+def plan_with_agent(data: AssessmentCreate, settings: Settings, context: dict | None = None, include_scope_review: bool = True) -> list[IntentSpec]:
     scope = Scope(data.scope)
     host = target_host(data.target)
     scope.require(host)
@@ -81,8 +81,10 @@ def plan_with_agent(data: AssessmentCreate, settings: Settings) -> list[IntentSp
         "scope": data.scope,
         "authorization": data.authorization,
         "rules_of_engagement": data.rules_of_engagement,
-        "instructions": "Return only a JSON array of at most four actionable intents after the mandatory scope review. Use only scope_review, dns_lookup, and http_probe. Every target must be inside the approved scope. Do not include commands or exploits.",
+        "instructions": "Return only a JSON array of at most four actionable intents after the mandatory scope review. Use only scope_review, dns_lookup, http_probe, header_check, openapi_review, and graphql_introspection. Use openapi_review for OpenAPI documents, graphql_introspection for GraphQL endpoints, and header_check for security headers. Every target must be inside the approved scope. Do not include commands or exploits.",
     }
+    if context:
+        prompt["context"] = context
     content = chat(
         [
             {
@@ -96,13 +98,15 @@ def plan_with_agent(data: AssessmentCreate, settings: Settings) -> list[IntentSp
     parsed = _json_content(content)
     if not isinstance(parsed, list):
         raise AgentError("Planner response must be a JSON array")
-    specs = [
-        IntentSpec(
-            tool="scope_review",
-            input={"target": data.target, "host": host},
-            label="Verify authorization and target scope",
+    specs = []
+    if include_scope_review:
+        specs.append(
+            IntentSpec(
+                tool="scope_review",
+                input={"target": data.target, "host": host},
+                label="Verify authorization and target scope",
+            )
         )
-    ]
     for item in parsed:
         if not isinstance(item, dict):
             raise AgentError("Each planner intent must be an object")
@@ -123,8 +127,10 @@ def plan_with_agent(data: AssessmentCreate, settings: Settings) -> list[IntentSp
         specs.append(IntentSpec(tool=tool, input=tool_input, label=label))
         if len(specs) >= 5:
             break
-    if len(specs) == 1:
+    if include_scope_review and len(specs) == 1:
         raise AgentError("Planner returned no actionable intents")
+    if not include_scope_review and not specs:
+        raise AgentError("Planner returned no follow-up intents")
     return specs
 
 

@@ -32,6 +32,30 @@ def plan_assessment(target: str, scope_entries: list[str]) -> list[IntentSpec]:
                 label=f"Probe the approved {parsed.scheme.upper()} endpoint",
             )
         )
+        specs.append(
+            IntentSpec(
+                tool="header_check",
+                input={"url": target},
+                label="Check security response headers",
+            )
+        )
+        path = parsed.path.lower()
+        if path.endswith((".yaml", ".yml", ".json")) or "openapi" in path:
+            specs.append(
+                IntentSpec(
+                    tool="openapi_review",
+                    input={"url": target},
+                    label="Review the approved OpenAPI document",
+                )
+            )
+        elif "graphql" in path:
+            specs.append(
+                IntentSpec(
+                    tool="graphql_introspection",
+                    input={"url": target},
+                    label="Review the approved GraphQL schema",
+                )
+            )
         return specs
     if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
         raise ScopeError("Use a hostname or a full HTTP(S) URL as the target")
@@ -46,6 +70,11 @@ def plan_assessment(target: str, scope_entries: list[str]) -> list[IntentSpec]:
                 tool="http_probe",
                 input={"url": f"https://{host}"},
                 label=f"Check the approved HTTPS endpoint for {host}",
+            ),
+            IntentSpec(
+                tool="header_check",
+                input={"url": f"https://{host}"},
+                label="Check security response headers",
             ),
         ]
     )

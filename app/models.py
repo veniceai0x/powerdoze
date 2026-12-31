@@ -82,6 +82,8 @@ class AssessmentDetail(BaseModel):
     authorization_reference: str = ""
     authorization: str
     rules_of_engagement: str
+    planner_mode: str = "auto"
+    loop_round: int = 0
     valid_from: datetime | None = None
     valid_to: datetime | None = None
     status: str

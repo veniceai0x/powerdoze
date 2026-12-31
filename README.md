@@ -7,13 +7,14 @@ Powerdoze is an authorized-only multi-agent security assessment platform. A dete
 - Planner/worker orchestration with persistent assessments, intents, evidence, and events.
 - Default-deny target scope with exact hosts and subdomain wildcards.
 - Per-intent human approval before execution.
-- Safe tool set: authorization review, DNS resolution, and bounded HTTP probing.
+- Safe tool set: authorization review, DNS resolution, bounded HTTP probing, security-header checks, OpenAPI review, and GraphQL introspection.
 - Local subprocess execution for development and unprivileged Docker execution for isolated workers.
 - Operator dashboard for proposals, approvals, worker status, evidence, and logs.
 - SQLite persistence with no external database required.
 - Decepticon-style local lab benchmarks with per-challenge evidence and aggregate scoring.
 - Client authorization metadata, audited approvals, findings, and client-ready remediation reports.
 - Optional LLM-powered planner and evidence reviewer with deterministic fallback and strict scope validation.
+- Bounded agentic follow-up loop and linked asset/exploration knowledge graphs.
 
 ## Architecture
 
@@ -120,7 +121,7 @@ curl -s -X POST http://127.0.0.1:8000/api/assessments/<assessment-id>/findings \
 curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>/report
 ```
 
-See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety. For optional LLM planning and evidence review, see `docs/AGENTIC.md`.
+See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety. For optional LLM planning and evidence review, see `docs/AGENTIC.md`. For the bounded agentic loop and knowledge graphs, see `docs/AGENTIC_GRAPHS.md`. For safe bug-hunting tools, see `docs/BUG_HUNTING.md`. For complete installation, API, and workflow instructions, see `docs/USER_GUIDE.md`.
 
 ## Tests
 
@@ -137,6 +138,7 @@ The HTTP tool and benchmark tests use loopback-only servers. They do not contact
 - `app/tools.py`: scope-checked tool implementations.
 - `app/executor.py`: local subprocess and Docker executors.
 - `app/reporting.py`: client-ready Markdown report rendering.
+- `app/graph.py`: asset and exploration graph persistence.
 - `app/api.py`: HTTP API.
 - `web/`: operator dashboard.
 - `benchmark/`: local lab providers, runner, scorer, and reports.
