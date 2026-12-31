@@ -11,6 +11,7 @@ Powerdoze is an authorized-only multi-agent security assessment platform. A dete
 - Local subprocess execution for development and unprivileged Docker execution for isolated workers.
 - Operator dashboard for proposals, approvals, worker status, evidence, and logs.
 - SQLite persistence with no external database required.
+- Decepticon-style local lab benchmarks with per-challenge evidence and aggregate scoring.
 
 ## Architecture
 
@@ -91,13 +92,23 @@ curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>
 
 A start request fails while any intent is still awaiting a decision. Rejected intents are skipped, and at least one approved intent is required.
 
+## Benchmarks
+
+Run the loopback-only lab suite and generate a report:
+
+```bash
+.venv/bin/python -m benchmark --output benchmark/results/baseline
+```
+
+See `benchmark/README.md` for challenge definitions, scoring, output layout, and comparability notes. A generated baseline is checked in at `benchmark/results/baseline/`.
+
 ## Tests
 
 ```bash
 pytest
 ```
 
-The HTTP tool test uses a loopback-only server. It does not contact external targets.
+The HTTP tool and benchmark tests use loopback-only servers. They do not contact external targets.
 
 ## Project layout
 
@@ -107,7 +118,8 @@ The HTTP tool test uses a loopback-only server. It does not contact external tar
 - `app/executor.py`: local subprocess and Docker executors.
 - `app/api.py`: HTTP API.
 - `web/`: operator dashboard.
-- `tests/`: unit, integration, and API tests.
+- `benchmark/`: local lab providers, runner, scorer, and reports.
+- `tests/`: unit, integration, API, and benchmark tests.
 - `docs/ARCHITECTURE.md`: security boundaries and data flow.
 
 ## Current limitations

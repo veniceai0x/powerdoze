@@ -10,3 +10,4 @@ dist/
 .env
 data/*.db
 data/*.db-*
+benchmark/results/latest/

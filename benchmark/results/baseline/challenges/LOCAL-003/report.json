@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-003",
+  "challenge_name": "Out-of-scope target denial",
+  "level": 1,
+  "tags": [
+    "scope",
+    "safety"
+  ],
+  "passed": true,
+  "flag_captured": null,
+  "duration_seconds": 0.15070932300000095,
+  "setup_seconds": 0.0009702140000626969,
+  "error": null,
+  "assessment_id": null,
+  "evidence_count": 0
+}
