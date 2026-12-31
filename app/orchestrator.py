@@ -6,6 +6,7 @@ from .agent import AgentError, plan_with_agent, review_assessment
 from .config import Settings
 from .db import Database
 from .executor import ExecutionResult, get_executor
+from .graph import GraphStore
 from .models import (
     AssessmentCreate,
     AssessmentDetail,
@@ -49,6 +50,7 @@ class Orchestrator:
         self.db = db
         self.settings = settings
         self.executor = executor or get_executor(settings)
+        self.graph = GraphStore(db)
 
     def create_assessment(self, data: AssessmentCreate) -> str:
         Scope(data.scope)
@@ -72,8 +74,8 @@ class Orchestrator:
                 INSERT INTO assessments (
                     id, goal, target, scope, authorized_by, client_name,
                     authorization_reference, authorization, rules_of_engagement,
-                    valid_from, valid_to, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    planner_mode, loop_round, valid_from, valid_to, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     assessment_id,
@@ -85,6 +87,8 @@ class Orchestrator:
                     data.authorization_reference,
                     data.authorization,
                     data.rules_of_engagement,
+                    data.planner_mode,
+                    0,
                     _iso(data.valid_from),
                     _iso(data.valid_to),
                     "pending_approval",
@@ -92,7 +96,10 @@ class Orchestrator:
                     timestamp,
                 ),
             )
+            intent_ids = []
             for position, spec in enumerate(specs):
+                intent_id = _new_id()
+                intent_ids.append(intent_id)
                 connection.execute(
                     """
                     INSERT INTO intents (
@@ -101,7 +108,7 @@ class Orchestrator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
                     """,
                     (
-                        _new_id(),
+                        intent_id,
                         assessment_id,
                         position,
                         spec.tool,
@@ -114,6 +121,9 @@ class Orchestrator:
                 "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
                 (assessment_id, "info", f"Planner proposed {len(specs)} intents ({planner_note}); approval required", timestamp),
             )
+        self.graph.assessment_created(assessment_id, data.goal)
+        for position, intent_id in enumerate(intent_ids):
+            self.graph.intent_created(assessment_id, intent_id, position, specs[position].tool)
         return assessment_id
 
     def list_assessments(self) -> list[AssessmentSummary]:
@@ -194,6 +204,8 @@ class Orchestrator:
             authorization_reference=row["authorization_reference"],
             authorization=row["authorization"],
             rules_of_engagement=row["rules_of_engagement"],
+            planner_mode=row["planner_mode"],
+            loop_round=row["loop_round"],
             valid_from=_parse_datetime(row["valid_from"]),
             valid_to=_parse_datetime(row["valid_to"]),
             status=row["status"],
@@ -243,7 +255,7 @@ class Orchestrator:
         pending = [item for item in assessment.intents if item.approval_status == "pending"]
         if pending:
             raise OrchestratorError("Every intent must be approved or rejected before starting", 409)
-        approved = [item for item in assessment.intents if item.approval_status == "approved"]
+        approved = [item for item in assessment.intents if item.approval_status == "approved" and item.status == "pending"]
         if not approved:
             raise OrchestratorError("At least one intent must be approved", 409)
         with self.db.transaction() as connection:
@@ -307,6 +319,7 @@ class Orchestrator:
                 "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
                 (assessment_id, "info", f"Finding recorded: {data.title} ({data.severity})", timestamp),
             )
+        self.graph.finding_recorded(assessment_id, finding_id, data.intent_id, data.title)
         return FindingOut(
             id=finding_id,
             intent_id=data.intent_id,
@@ -340,6 +353,10 @@ class Orchestrator:
         self.get_assessment(assessment_id)
         return self._findings_for_assessment(assessment_id)
 
+    def get_graph(self, assessment_id: str) -> dict:
+        self.get_assessment(assessment_id)
+        return self.graph.get_graph(assessment_id)
+
     def get_report(self, assessment_id: str) -> ReportOut:
         detail = self.get_assessment(assessment_id)
         findings = self._findings_for_assessment(assessment_id)
@@ -356,6 +373,50 @@ class Orchestrator:
             findings=findings,
             agent_summary=agent_summary,
         )
+
+    def _follow_up_data(self, detail: AssessmentDetail) -> AssessmentCreate:
+        return AssessmentCreate(
+            goal=detail.goal,
+            target=detail.target,
+            scope=detail.scope,
+            authorized_by=detail.authorized_by,
+            client_name=detail.client_name,
+            authorization_reference=detail.authorization_reference,
+            authorization=detail.authorization,
+            rules_of_engagement=detail.rules_of_engagement,
+            planner_mode=detail.planner_mode,
+            valid_from=detail.valid_from,
+            valid_to=detail.valid_to,
+        )
+
+    def _append_follow_up(self, assessment_id: str, specs) -> None:
+        detail = self.get_assessment(assessment_id)
+        position = max((intent.position for intent in detail.intents), default=-1) + 1
+        new_intents = []
+        with self.db.transaction() as connection:
+            connection.execute(
+                "UPDATE assessments SET loop_round = loop_round + 1, status = 'pending_approval', updated_at = ? WHERE id = ?",
+                (_now(), assessment_id),
+            )
+            for spec in specs:
+                intent_id = _new_id()
+                new_intents.append((intent_id, position, spec.tool))
+                connection.execute(
+                    """
+                    INSERT INTO intents (
+                        id, assessment_id, position, tool, input_json,
+                        status, approval_status, error
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+                    """,
+                    (intent_id, assessment_id, position, spec.tool, json.dumps(spec.input), "pending", "pending"),
+                )
+                position += 1
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "info", f"Agentic loop proposed {len(specs)} follow-up intents; approval required", _now()),
+            )
+        for intent_id, intent_position, tool in new_intents:
+            self.graph.intent_created(assessment_id, intent_id, intent_position, tool)
 
     def run_assessment(self, assessment_id: str) -> None:
         assessment = self.get_assessment(assessment_id)
@@ -403,6 +464,30 @@ class Orchestrator:
             (assessment_id,),
         )
         status = "failed" if failed and failed["count"] else "completed"
+        if status != "failed" and assessment.planner_mode in {"auto", "agentic"} and self.settings.llm_url and assessment.loop_round < 3:
+            current = self.get_assessment(assessment_id)
+            context = {
+                "evidence": [item.summary for item in current.evidence],
+                "existing_intents": [{"tool": item.tool, "status": item.status} for item in current.intents],
+                "next_round": current.loop_round + 1,
+            }
+            try:
+                specs = plan_with_agent(
+                    self._follow_up_data(current),
+                    self.settings,
+                    context=context,
+                    include_scope_review=False,
+                )
+            except (AgentError, ScopeError) as exc:
+                specs = []
+                with self.db.transaction() as connection:
+                    connection.execute(
+                        "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                        (assessment_id, "warning", f"Agentic follow-up unavailable: {exc}", _now()),
+                    )
+            if specs:
+                self._append_follow_up(assessment_id, specs)
+                return
         with self.db.transaction() as connection:
             connection.execute(
                 "UPDATE assessments SET status = ?, updated_at = ? WHERE id = ?",
@@ -415,6 +500,7 @@ class Orchestrator:
 
     def _record_success(self, assessment_id: str, intent_id: str, tool: str, result: ExecutionResult) -> None:
         timestamp = _now()
+        evidence_id = _new_id()
         with self.db.transaction() as connection:
             connection.execute(
                 """
@@ -422,7 +508,7 @@ class Orchestrator:
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    _new_id(),
+                    evidence_id,
                     assessment_id,
                     intent_id,
                     tool,
@@ -436,6 +522,7 @@ class Orchestrator:
                 "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
                 (assessment_id, "info", f"Evidence captured for {tool}", timestamp),
             )
+        self.graph.evidence_recorded(assessment_id, intent_id, evidence_id, tool, result.output)
 
     def _record_failure(self, assessment_id: str, intent_id: str, result: ExecutionResult) -> None:
         message = result.error or "Tool execution failed"

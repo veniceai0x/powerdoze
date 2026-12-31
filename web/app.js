@@ -113,6 +113,7 @@ function renderDetail() {
         ${statusBadge(assessment.status)}
         <button class="ghost small" data-action="refresh-detail" type="button">Refresh</button>
         <button class="ghost small" data-action="report" type="button">Client report</button>
+        <button class="ghost small" data-action="graph" type="button">Graph</button>
         ${canStart ? '<button class="primary small" data-action="start" type="button">Start worker</button>' : ""}
         ${canCancel ? '<button class="danger small" data-action="cancel" type="button">Cancel</button>' : ""}
       </div>
@@ -137,6 +138,7 @@ function renderDetail() {
     <div class="section-heading"><h3>Event log</h3></div>
     <ol class="event-log">${assessment.events.map((event) => `<li class="${escapeHtml(event.level)}"><time>${escapeHtml(formatDate(event.created_at))}</time><span>${escapeHtml(event.message)}</span></li>`).join("")}</ol>
     <div id="client-report" class="client-report" hidden></div>
+    <div id="assessment-graph" class="client-report" hidden></div>
     <p id="detail-error" class="error" role="alert"></p>
   `;
 }
@@ -195,6 +197,13 @@ byId("detail-panel").addEventListener("click", async (event) => {
   try {
     if (action === "refresh-detail") {
       await selectAssessment(state.selected.id);
+      return;
+    }
+    if (action === "graph") {
+      const graph = await api(`/api/assessments/${state.selected.id}/graph`);
+      const container = byId("assessment-graph");
+      container.innerHTML = `<h3>Assessment graph</h3><pre>${escapeHtml(JSON.stringify(graph, null, 2))}</pre>`;
+      container.hidden = false;
       return;
     }
     if (action === "report") {
