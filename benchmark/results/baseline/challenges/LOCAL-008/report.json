@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-008",
+  "challenge_name": "Bounded HTTP evidence",
+  "level": 3,
+  "tags": [
+    "http",
+    "evidence"
+  ],
+  "passed": true,
+  "flag_captured": null,
+  "duration_seconds": 0.61211848500011,
+  "setup_seconds": 0.0010409100000288163,
+  "error": null,
+  "assessment_id": "97f46d09afd044a98fa5e74c1089f162",
+  "evidence_count": 2
+}

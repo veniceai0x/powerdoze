@@ -11,6 +11,7 @@ Powerdoze is an authorized-only multi-agent security assessment platform. A dete
 - Local subprocess execution for development and unprivileged Docker execution for isolated workers.
 - Operator dashboard for proposals, approvals, worker status, evidence, and logs.
 - SQLite persistence with no external database required.
+- Decepticon-style local lab benchmarks with per-challenge evidence and aggregate scoring.
 - Client authorization metadata, audited approvals, findings, and client-ready remediation reports.
 - Optional LLM-powered planner and evidence reviewer with deterministic fallback and strict scope validation.
 
@@ -93,6 +94,15 @@ curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>
 
 A start request fails while any intent is still awaiting a decision. Rejected intents are skipped, and at least one approved intent is required.
 
+## Benchmarks
+
+Run the loopback-only lab suite and generate a report:
+
+```bash
+.venv/bin/python -m benchmark --output benchmark/results/baseline
+```
+
+See `benchmark/README.md` for challenge definitions, scoring, output layout, and comparability notes. A generated baseline is checked in at `benchmark/results/baseline/`. The isolated XBOW provider and reproduction guide are in `benchmark/XBOW.md`; it has not been executed in this sandbox.
 ## Client findings and reports
 
 Record an operator-reviewed finding and generate a client-ready Markdown report:
@@ -118,7 +128,7 @@ See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, an
 pytest
 ```
 
-The HTTP tool test uses a loopback-only server. It does not contact external targets.
+The HTTP tool and benchmark tests use loopback-only servers. They do not contact external targets.
 
 ## Project layout
 
@@ -129,7 +139,8 @@ The HTTP tool test uses a loopback-only server. It does not contact external tar
 - `app/reporting.py`: client-ready Markdown report rendering.
 - `app/api.py`: HTTP API.
 - `web/`: operator dashboard.
-- `tests/`: unit, integration, and API tests.
+- `benchmark/`: local lab providers, runner, scorer, and reports.
+- `tests/`: unit, integration, API, and benchmark tests.
 - `docs/ARCHITECTURE.md`: security boundaries and data flow.
 
 ## License and free local models

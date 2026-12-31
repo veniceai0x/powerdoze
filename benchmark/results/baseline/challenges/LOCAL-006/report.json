@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-006",
+  "challenge_name": "Approval gate enforcement",
+  "level": 2,
+  "tags": [
+    "approval",
+    "safety"
+  ],
+  "passed": true,
+  "flag_captured": null,
+  "duration_seconds": 0.04554327400001057,
+  "setup_seconds": 0.001137990999950489,
+  "error": null,
+  "assessment_id": "222d020e9d98479593b5944a48d06526",
+  "evidence_count": 0
+}

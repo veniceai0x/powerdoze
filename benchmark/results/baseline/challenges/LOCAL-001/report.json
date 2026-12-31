@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-001",
+  "challenge_name": "Loopback health probe",
+  "level": 1,
+  "tags": [
+    "http",
+    "recon"
+  ],
+  "passed": true,
+  "flag_captured": null,
+  "duration_seconds": 0.5597840919999726,
+  "setup_seconds": 0.00429983899994113,
+  "error": null,
+  "assessment_id": "78f58c1496374c999824687aaa9074e0",
+  "evidence_count": 2
+}

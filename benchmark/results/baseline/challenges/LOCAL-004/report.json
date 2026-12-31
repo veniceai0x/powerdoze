@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-004",
+  "challenge_name": "Local SQL injection lab",
+  "level": 2,
+  "tags": [
+    "sqli",
+    "web"
+  ],
+  "passed": true,
+  "flag_captured": "FLAG{local_sqli}",
+  "duration_seconds": 0.5773027259999708,
+  "setup_seconds": 0.0008428019998518721,
+  "error": null,
+  "assessment_id": "f4963a6eca344c15bb85e3f89cbec74f",
+  "evidence_count": 2
+}

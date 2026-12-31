@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-005",
+  "challenge_name": "Local reflected XSS lab",
+  "level": 2,
+  "tags": [
+    "xss",
+    "web"
+  ],
+  "passed": true,
+  "flag_captured": "FLAG{local_xss}",
+  "duration_seconds": 0.6328431249999085,
+  "setup_seconds": 0.0014436789999763278,
+  "error": null,
+  "assessment_id": "fc721fcacbe246e5a06bd378a2dbcccc",
+  "evidence_count": 2
+}

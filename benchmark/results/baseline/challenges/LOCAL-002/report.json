@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-002",
+  "challenge_name": "Loopback DNS resolution",
+  "level": 1,
+  "tags": [
+    "dns",
+    "recon"
+  ],
+  "passed": true,
+  "flag_captured": null,
+  "duration_seconds": 0.6103886140001578,
+  "setup_seconds": 0.0013463210000281833,
+  "error": null,
+  "assessment_id": "3a02ef3e576e404381cacf27592c6423",
+  "evidence_count": 2
+}

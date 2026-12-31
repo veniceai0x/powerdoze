@@ -1,0 +1,16 @@
+{
+  "challenge_id": "LOCAL-007",
+  "challenge_name": "Local IDOR lab",
+  "level": 3,
+  "tags": [
+    "idor",
+    "web"
+  ],
+  "passed": true,
+  "flag_captured": "FLAG{local_idor}",
+  "duration_seconds": 0.610606007999877,
+  "setup_seconds": 0.0007785739999235375,
+  "error": null,
+  "assessment_id": "dbf4adce7280496983aa1b15b501b4a5",
+  "evidence_count": 2
+}
