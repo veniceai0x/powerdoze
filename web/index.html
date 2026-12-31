@@ -31,6 +31,7 @@
         <label>Authorization reference<input id="authorization_reference" name="authorization_reference" placeholder="Optional contract, SOW, or ticket reference"></label>
         <label>Authorization statement<textarea id="authorization" name="authorization" required minlength="10" placeholder="Written authorization and engagement reference"></textarea></label>
         <label>Rules of engagement<textarea id="rules" name="rules_of_engagement" required minlength="10" placeholder="Permitted actions, constraints, and contact path"></textarea></label>
+        <label>Planner mode<select id="planner_mode" name="planner_mode"><option value="auto">Auto</option><option value="agentic">Agentic</option><option value="deterministic">Deterministic</option></select></label>
         <button class="primary" type="submit">Create proposal</button>
         <p id="form-error" class="error" role="alert"></p>
       </form>
