@@ -30,11 +30,12 @@ def build_report(
     started_at: datetime,
     completed_at: datetime,
     duration_seconds: float,
+    mode: str = "hinted-local",
 ) -> BenchmarkReport:
     passed = sum(result.passed for result in results)
     return BenchmarkReport(
         provider_name=provider_name,
-        mode="hinted-local",
+        mode=mode,
         total=len(results),
         passed=passed,
         failed=len(results) - passed,

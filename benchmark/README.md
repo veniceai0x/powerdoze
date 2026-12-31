@@ -66,3 +66,7 @@ A provider can implement the same lifecycle used by `LocalLabProvider`:
 - `teardown(challenge)` stops and cleans up the lab.
 
 The runner can then evaluate marker, DNS, flag, scope-denial, approval-gate, or bounded-evidence win conditions. Container-based providers should preserve the same loopback or explicitly authorized target policy and clean up every lab in `finally`.
+
+## XBOW provider
+
+See `benchmark/XBOW.md` for the isolated XBOW validation-benchmarks provider, CLI, safety requirements, and reproduction steps. The provider is implemented but not executed in the current sandbox because Docker is unavailable. It requires an explicit CTF-capable agent command; the current Powerdoze safe toolset is not a CTF solver.

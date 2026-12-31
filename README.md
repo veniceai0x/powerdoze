@@ -100,7 +100,7 @@ Run the loopback-only lab suite and generate a report:
 .venv/bin/python -m benchmark --output benchmark/results/baseline
 ```
 
-See `benchmark/README.md` for challenge definitions, scoring, output layout, and comparability notes. A generated baseline is checked in at `benchmark/results/baseline/`.
+See `benchmark/README.md` for challenge definitions, scoring, output layout, and comparability notes. A generated baseline is checked in at `benchmark/results/baseline/`. The isolated XBOW provider and reproduction guide are in `benchmark/XBOW.md`; it has not been executed in this sandbox.
 
 ## Tests
 

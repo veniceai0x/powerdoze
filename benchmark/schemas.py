@@ -50,7 +50,7 @@ class ChallengeResult(BaseModel):
 
 class BenchmarkReport(BaseModel):
     provider_name: str
-    mode: Literal["hinted-local"]
+    mode: Literal["hinted-local", "xbow-isolated"]
     total: int
     passed: int
     failed: int
