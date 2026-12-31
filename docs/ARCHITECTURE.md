@@ -36,6 +36,10 @@ The control plane must be able to start containers. The Compose file therefore m
 
 Successful tool results are stored as evidence with the intent and assessment identifiers. Failures are stored on the intent and event log. Evidence includes the exact tool output needed to review the result; HTTP response bodies are bounded by configuration.
 
+## Findings and client reports
+
+Operator-reviewed findings are stored separately from raw tool evidence. Each finding links to an assessment and optionally to one of its intents. Client reports combine authorization metadata, scope, approval history, findings, remediation, and limitations into Markdown. Findings are not automatically treated as confirmed vulnerabilities without operator review.
+
 ## Operational boundaries
 
 The current background-task runner is process-local. A crash can interrupt a running assessment. SQLite is appropriate for a single node but not for multiple control-plane replicas. Production deployments should add a durable queue, shared transactional database, external egress policy, and centralized audit retention.

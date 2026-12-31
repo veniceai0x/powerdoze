@@ -1,7 +1,15 @@
 from fastapi import APIRouter, BackgroundTasks, Request
 
 from . import __version__
-from .models import AssessmentCreate, AssessmentDetail, AssessmentSummary, ApprovalInput
+from .models import (
+    AssessmentCreate,
+    AssessmentDetail,
+    AssessmentSummary,
+    ApprovalInput,
+    FindingCreate,
+    FindingOut,
+    ReportOut,
+)
 
 
 router = APIRouter(prefix="/api")
@@ -58,3 +66,18 @@ def start_assessment(assessment_id: str, background_tasks: BackgroundTasks, requ
 @router.post("/assessments/{assessment_id}/cancel", response_model=AssessmentDetail)
 def cancel_assessment(assessment_id: str, request: Request) -> AssessmentDetail:
     return request.app.state.orchestrator.cancel_assessment(assessment_id)
+
+
+@router.post("/assessments/{assessment_id}/findings", response_model=FindingOut, status_code=201)
+def create_finding(assessment_id: str, payload: FindingCreate, request: Request) -> FindingOut:
+    return request.app.state.orchestrator.add_finding(assessment_id, payload)
+
+
+@router.get("/assessments/{assessment_id}/findings", response_model=list[FindingOut])
+def list_findings(assessment_id: str, request: Request) -> list[FindingOut]:
+    return request.app.state.orchestrator.list_findings(assessment_id)
+
+
+@router.get("/assessments/{assessment_id}/report", response_model=ReportOut)
+def get_report(assessment_id: str, request: Request) -> ReportOut:
+    return request.app.state.orchestrator.get_report(assessment_id)
