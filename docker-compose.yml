@@ -1,0 +1,38 @@
+name: powerdoze
+
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      POWERDOZE_DB: /data/powerdoze.db
+      POWERDOZE_EXECUTOR: docker
+      POWERDOZE_DOCKER_IMAGE: powerdoze-worker:latest
+      POWERDOZE_DOCKER_NETWORK: powerdoze-isolated
+    volumes:
+      - powerdoze-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-999}"
+    networks:
+      - default
+      - isolated
+    restart: unless-stopped
+
+  worker:
+    build: .
+    image: powerdoze-worker:latest
+    profiles:
+      - build-only
+    command: ["python", "-m", "app.tool_runner"]
+    networks:
+      - isolated
+
+networks:
+  isolated:
+    name: powerdoze-isolated
+    driver: bridge
+
+volumes:
+  powerdoze-data:

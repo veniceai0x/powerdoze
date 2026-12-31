@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Powerdoze · Autonomous security operations</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">Authorized security operations</p>
+      <h1>Powerdoze</h1>
+    </div>
+    <div class="health"><span id="health-dot" class="dot"></span><span id="health-text">Checking API</span></div>
+  </header>
+  <main class="layout">
+    <section class="panel create-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">Planner</p>
+          <h2>New assessment</h2>
+        </div>
+      </div>
+      <form id="assessment-form">
+        <label>Goal<input id="goal" name="goal" required minlength="3" placeholder="Validate the approved web endpoint"></label>
+        <label>Target<input id="target" name="target" required placeholder="example.com or https://example.com"></label>
+        <label>Approved scope<textarea id="scope" name="scope" required placeholder="example.com, *.example.net"></textarea><small>Comma-separated hosts. Wildcards match subdomains only.</small></label>
+        <label>Authorized by<input id="authorized_by" name="authorized_by" required placeholder="Security owner or client"></label>
+        <label>Authorization statement<textarea id="authorization" name="authorization" required minlength="10" placeholder="Written authorization and engagement reference"></textarea></label>
+        <label>Rules of engagement<textarea id="rules" name="rules_of_engagement" required minlength="10" placeholder="Permitted actions, constraints, and contact path"></textarea></label>
+        <button class="primary" type="submit">Create proposal</button>
+        <p id="form-error" class="error" role="alert"></p>
+      </form>
+    </section>
+    <section class="panel list-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">Queue</p>
+          <h2>Assessments</h2>
+        </div>
+        <button id="refresh" class="ghost" type="button">Refresh</button>
+      </div>
+      <div id="assessment-list" class="assessment-list"><p class="muted">Loading assessments…</p></div>
+    </section>
+    <section class="panel detail-panel" id="detail-panel">
+      <div class="empty-state">
+        <p class="eyebrow">Operator console</p>
+        <h2>Select an assessment</h2>
+        <p class="muted">Review planner intents, record approvals, and inspect worker evidence.</p>
+      </div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

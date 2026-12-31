@@ -1,0 +1,339 @@
+import json
+import uuid
+from datetime import datetime, timezone
+
+from .config import Settings
+from .db import Database
+from .executor import ExecutionResult, get_executor
+from .models import (
+    AssessmentCreate,
+    AssessmentDetail,
+    AssessmentSummary,
+    EvidenceOut,
+    EventOut,
+    IntentOut,
+)
+from .planner import plan_assessment
+from .scope import Scope
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _new_id() -> str:
+    return uuid.uuid4().hex
+
+
+class OrchestratorError(ValueError):
+    def __init__(self, message: str, status_code: int = 400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class Orchestrator:
+    def __init__(self, db: Database, settings: Settings, executor=None):
+        self.db = db
+        self.settings = settings
+        self.executor = executor or get_executor(settings)
+
+    def create_assessment(self, data: AssessmentCreate) -> str:
+        Scope(data.scope)
+        specs = plan_assessment(data.target, data.scope)
+        assessment_id = _new_id()
+        timestamp = _now()
+        with self.db.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO assessments (
+                    id, goal, target, scope, authorized_by, authorization,
+                    rules_of_engagement, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    assessment_id,
+                    data.goal,
+                    data.target,
+                    json.dumps(data.scope),
+                    data.authorized_by,
+                    data.authorization,
+                    data.rules_of_engagement,
+                    "pending_approval",
+                    timestamp,
+                    timestamp,
+                ),
+            )
+            for position, spec in enumerate(specs):
+                connection.execute(
+                    """
+                    INSERT INTO intents (
+                        id, assessment_id, position, tool, input_json,
+                        status, approval_status, error
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+                    """,
+                    (
+                        _new_id(),
+                        assessment_id,
+                        position,
+                        spec.tool,
+                        json.dumps(spec.input),
+                        "pending",
+                        "pending",
+                    ),
+                )
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "info", f"Planner proposed {len(specs)} intents; approval required", timestamp),
+            )
+        return assessment_id
+
+    def list_assessments(self) -> list[AssessmentSummary]:
+        rows = self.db.fetch_all(
+            """
+            SELECT a.*,
+                   COUNT(DISTINCT i.id) AS intent_count,
+                   COUNT(DISTINCT CASE WHEN i.status = 'completed' THEN i.id END) AS completed_count,
+                   COUNT(DISTINCT e.id) AS evidence_count
+            FROM assessments a
+            LEFT JOIN intents i ON i.assessment_id = a.id
+            LEFT JOIN evidence e ON e.assessment_id = a.id
+            GROUP BY a.id
+            ORDER BY a.created_at DESC
+            """
+        )
+        return [
+            AssessmentSummary(
+                id=row["id"],
+                goal=row["goal"],
+                target=row["target"],
+                status=row["status"],
+                created_at=row["created_at"],
+                updated_at=row["updated_at"],
+                intent_count=row["intent_count"],
+                completed_count=row["completed_count"],
+                evidence_count=row["evidence_count"],
+            )
+            for row in rows
+        ]
+
+    def get_assessment(self, assessment_id: str) -> AssessmentDetail:
+        row = self.db.fetch_one("SELECT * FROM assessments WHERE id = ?", (assessment_id,))
+        if row is None:
+            raise OrchestratorError("Assessment not found", 404)
+        intents = [
+            IntentOut(
+                id=item["id"],
+                position=item["position"],
+                tool=item["tool"],
+                input=json.loads(item["input_json"]),
+                status=item["status"],
+                approval_status=item["approval_status"],
+                error=item["error"],
+            )
+            for item in self.db.fetch_all(
+                "SELECT * FROM intents WHERE assessment_id = ? ORDER BY position", (assessment_id,)
+            )
+        ]
+        evidence = [
+            EvidenceOut(
+                id=item["id"],
+                intent_id=item["intent_id"],
+                tool=item["tool"],
+                summary=item["summary"],
+                data=json.loads(item["data_json"]),
+                created_at=item["created_at"],
+            )
+            for item in self.db.fetch_all(
+                "SELECT * FROM evidence WHERE assessment_id = ? ORDER BY created_at, id", (assessment_id,)
+            )
+        ]
+        events = [
+            EventOut(id=item["id"], level=item["level"], message=item["message"], created_at=item["created_at"])
+            for item in self.db.fetch_all(
+                "SELECT * FROM events WHERE assessment_id = ? ORDER BY id", (assessment_id,)
+            )
+        ]
+        return AssessmentDetail(
+            id=row["id"],
+            goal=row["goal"],
+            target=row["target"],
+            scope=json.loads(row["scope"]),
+            authorized_by=row["authorized_by"],
+            authorization=row["authorization"],
+            rules_of_engagement=row["rules_of_engagement"],
+            status=row["status"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            intents=intents,
+            evidence=evidence,
+            events=events,
+        )
+
+    def decide_intent(self, assessment_id: str, intent_id: str, decision: str, approver: str) -> AssessmentDetail:
+        assessment = self.get_assessment(assessment_id)
+        if assessment.status != "pending_approval":
+            raise OrchestratorError("Approvals can only be changed while an assessment is pending", 409)
+        intent = next((item for item in assessment.intents if item.id == intent_id), None)
+        if intent is None:
+            raise OrchestratorError("Intent not found", 404)
+        if intent.approval_status != "pending":
+            raise OrchestratorError("Intent already has a decision", 409)
+        with self.db.transaction() as connection:
+            connection.execute(
+                "UPDATE intents SET approval_status = ? WHERE id = ?",
+                (decision, intent_id),
+            )
+            connection.execute(
+                "UPDATE assessments SET updated_at = ? WHERE id = ?",
+                (_now(), assessment_id),
+            )
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (
+                    assessment_id,
+                    "info",
+                    f"Intent {intent.position + 1} ({intent.tool}) was {decision} by {approver}",
+                    _now(),
+                ),
+            )
+        return self.get_assessment(assessment_id)
+
+    def start_assessment(self, assessment_id: str) -> AssessmentDetail:
+        assessment = self.get_assessment(assessment_id)
+        if assessment.status != "pending_approval":
+            raise OrchestratorError("Only a pending assessment can be started", 409)
+        if not assessment.intents:
+            raise OrchestratorError("Assessment has no intents", 409)
+        pending = [item for item in assessment.intents if item.approval_status == "pending"]
+        if pending:
+            raise OrchestratorError("Every intent must be approved or rejected before starting", 409)
+        approved = [item for item in assessment.intents if item.approval_status == "approved"]
+        if not approved:
+            raise OrchestratorError("At least one intent must be approved", 409)
+        with self.db.transaction() as connection:
+            connection.execute(
+                "UPDATE assessments SET status = ?, updated_at = ? WHERE id = ?",
+                ("running", _now(), assessment_id),
+            )
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "info", "Worker started with approved intents", _now()),
+            )
+        return self.get_assessment(assessment_id)
+
+    def cancel_assessment(self, assessment_id: str) -> AssessmentDetail:
+        assessment = self.get_assessment(assessment_id)
+        if assessment.status in {"completed", "failed", "cancelled"}:
+            raise OrchestratorError("Assessment is already finished", 409)
+        with self.db.transaction() as connection:
+            connection.execute(
+                "UPDATE assessments SET status = ?, updated_at = ? WHERE id = ?",
+                ("cancelled", _now(), assessment_id),
+            )
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "warning", "Assessment cancelled by operator", _now()),
+            )
+        return self.get_assessment(assessment_id)
+
+    def run_assessment(self, assessment_id: str) -> None:
+        assessment = self.get_assessment(assessment_id)
+        if assessment.status != "running":
+            return
+        intents = self.db.fetch_all(
+            "SELECT * FROM intents WHERE assessment_id = ? ORDER BY position", (assessment_id,)
+        )
+        for intent in intents:
+            current = self.db.fetch_one("SELECT status FROM assessments WHERE id = ?", (assessment_id,))
+            if current is None or current["status"] == "cancelled":
+                return
+            if intent["approval_status"] == "rejected":
+                with self.db.transaction() as connection:
+                    connection.execute("UPDATE intents SET status = 'skipped' WHERE id = ?", (intent["id"],))
+                continue
+            if intent["approval_status"] != "approved" or intent["status"] != "pending":
+                continue
+            with self.db.transaction() as connection:
+                connection.execute(
+                    "UPDATE intents SET status = 'running', error = NULL WHERE id = ?", (intent["id"],)
+                )
+                connection.execute(
+                    "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                    (assessment_id, "info", f"Worker executing intent {intent['position'] + 1}: {intent['tool']}", _now()),
+                )
+            payload = {
+                "tool": intent["tool"],
+                "input": json.loads(intent["input_json"]),
+                "scope": assessment.scope,
+            }
+            try:
+                result = self.executor.execute(intent["tool"], payload)
+            except Exception as exc:
+                result = ExecutionResult(False, {}, f"Worker executor error: {exc}", 0)
+            if result.ok:
+                self._record_success(assessment_id, intent["id"], intent["tool"], result)
+            else:
+                self._record_failure(assessment_id, intent["id"], result)
+        final = self.db.fetch_one("SELECT status FROM assessments WHERE id = ?", (assessment_id,))
+        if final is None or final["status"] == "cancelled":
+            return
+        failed = self.db.fetch_one(
+            "SELECT COUNT(*) AS count FROM intents WHERE assessment_id = ? AND status = 'failed'",
+            (assessment_id,),
+        )
+        status = "failed" if failed and failed["count"] else "completed"
+        with self.db.transaction() as connection:
+            connection.execute(
+                "UPDATE assessments SET status = ?, updated_at = ? WHERE id = ?",
+                (status, _now(), assessment_id),
+            )
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "info" if status == "completed" else "error", f"Assessment {status}", _now()),
+            )
+
+    def _record_success(self, assessment_id: str, intent_id: str, tool: str, result: ExecutionResult) -> None:
+        timestamp = _now()
+        with self.db.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO evidence (id, assessment_id, intent_id, tool, summary, data_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    _new_id(),
+                    assessment_id,
+                    intent_id,
+                    tool,
+                    self._summarize(tool, result.output),
+                    json.dumps(result.output),
+                    timestamp,
+                ),
+            )
+            connection.execute("UPDATE intents SET status = 'completed', error = NULL WHERE id = ?", (intent_id,))
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "info", f"Evidence captured for {tool}", timestamp),
+            )
+
+    def _record_failure(self, assessment_id: str, intent_id: str, result: ExecutionResult) -> None:
+        message = result.error or "Tool execution failed"
+        with self.db.transaction() as connection:
+            connection.execute(
+                "UPDATE intents SET status = 'failed', error = ? WHERE id = ?",
+                (message, intent_id),
+            )
+            connection.execute(
+                "INSERT INTO events (assessment_id, level, message, created_at) VALUES (?, ?, ?, ?)",
+                (assessment_id, "error", message, _now()),
+            )
+
+    @staticmethod
+    def _summarize(tool: str, output: dict) -> str:
+        if tool == "scope_review":
+            return f"Authorization scope verified for {output.get('host', 'target')}"
+        if tool == "dns_lookup":
+            return f"DNS lookup returned {output.get('count', 0)} address(es)"
+        if tool == "http_probe":
+            return f"HTTP probe returned status {output.get('status_code', 'unknown')}"
+        return "Tool completed"
