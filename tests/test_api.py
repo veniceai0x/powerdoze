@@ -60,3 +60,32 @@ def test_health_endpoint(tmp_path, monkeypatch, fake_executor):
         response = client.get("/api/health")
         assert response.status_code == 200
         assert response.json()["status"] == "ok"
+
+
+def test_api_findings_and_client_report(tmp_path, monkeypatch, fake_executor, assessment_data):
+    assessment_data.update({"client_name": "Acme Corp", "authorization_reference": "SOW-123"})
+    with make_client(tmp_path, monkeypatch, fake_executor) as client:
+        created = client.post("/api/assessments", json=assessment_data)
+        assert created.status_code == 201
+        assessment_id = created.json()["id"]
+        intent_id = created.json()["intents"][0]["id"]
+        finding = client.post(
+            f"/api/assessments/{assessment_id}/findings",
+            json={
+                "title": "Exposed debug endpoint",
+                "severity": "high",
+                "description": "The approved probe exposed a debug endpoint with sensitive configuration.",
+                "remediation": "Remove the debug endpoint and restrict access to authorized administrators.",
+                "intent_id": intent_id,
+            },
+        )
+        assert finding.status_code == 201
+        assert finding.json()["severity"] == "high"
+        listed = client.get(f"/api/assessments/{assessment_id}/findings")
+        assert listed.status_code == 200
+        assert len(listed.json()) == 1
+        report = client.get(f"/api/assessments/{assessment_id}/report")
+        assert report.status_code == 200
+        assert report.json()["client_name"] == "Acme Corp"
+        assert "Exposed debug endpoint" in report.json()["markdown"]
+        assert "SOW-123" in report.json()["markdown"]

@@ -11,8 +11,12 @@ CREATE TABLE IF NOT EXISTS assessments (
     target TEXT NOT NULL,
     scope TEXT NOT NULL,
     authorized_by TEXT NOT NULL,
+    client_name TEXT NOT NULL DEFAULT '',
+    authorization_reference TEXT NOT NULL DEFAULT '',
     authorization TEXT NOT NULL,
     rules_of_engagement TEXT NOT NULL,
+    valid_from TEXT,
+    valid_to TEXT,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -25,6 +29,8 @@ CREATE TABLE IF NOT EXISTS intents (
     input_json TEXT NOT NULL,
     status TEXT NOT NULL,
     approval_status TEXT NOT NULL,
+    approver TEXT,
+    decided_at TEXT,
     error TEXT,
     FOREIGN KEY (assessment_id) REFERENCES assessments(id)
 );
@@ -39,6 +45,19 @@ CREATE TABLE IF NOT EXISTS evidence (
     FOREIGN KEY (assessment_id) REFERENCES assessments(id),
     FOREIGN KEY (intent_id) REFERENCES intents(id)
 );
+CREATE TABLE IF NOT EXISTS findings (
+    id TEXT PRIMARY KEY,
+    assessment_id TEXT NOT NULL,
+    intent_id TEXT,
+    title TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    description TEXT NOT NULL,
+    remediation TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (assessment_id) REFERENCES assessments(id),
+    FOREIGN KEY (intent_id) REFERENCES intents(id)
+);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     assessment_id TEXT NOT NULL,
@@ -49,8 +68,15 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_intents_assessment ON intents(assessment_id, position);
 CREATE INDEX IF NOT EXISTS idx_evidence_assessment ON evidence(assessment_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_findings_assessment ON findings(assessment_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_events_assessment ON events(assessment_id, id);
 """
+
+
+def _ensure_column(connection: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+    if column not in columns:
+        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 class Database:
@@ -69,6 +95,12 @@ class Database:
     def init(self) -> None:
         with self.transaction() as connection:
             connection.executescript(SCHEMA)
+            _ensure_column(connection, "assessments", "client_name", "TEXT NOT NULL DEFAULT ''")
+            _ensure_column(connection, "assessments", "authorization_reference", "TEXT NOT NULL DEFAULT ''")
+            _ensure_column(connection, "assessments", "valid_from", "TEXT")
+            _ensure_column(connection, "assessments", "valid_to", "TEXT")
+            _ensure_column(connection, "intents", "approver", "TEXT")
+            _ensure_column(connection, "intents", "decided_at", "TEXT")
 
     @contextmanager
     def transaction(self):

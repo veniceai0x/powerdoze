@@ -11,6 +11,7 @@ Powerdoze is an authorized-only multi-agent security assessment platform. A dete
 - Local subprocess execution for development and unprivileged Docker execution for isolated workers.
 - Operator dashboard for proposals, approvals, worker status, evidence, and logs.
 - SQLite persistence with no external database required.
+- Client authorization metadata, audited approvals, findings, and client-ready remediation reports.
 
 ## Architecture
 
@@ -91,6 +92,25 @@ curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>
 
 A start request fails while any intent is still awaiting a decision. Rejected intents are skipped, and at least one approved intent is required.
 
+## Client findings and reports
+
+Record an operator-reviewed finding and generate a client-ready Markdown report:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/assessments/<assessment-id>/findings \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Exposed debug endpoint",
+    "severity": "high",
+    "description": "The approved probe exposed a debug endpoint with sensitive configuration.",
+    "remediation": "Remove the debug endpoint and restrict access to authorized administrators."
+  }'
+
+curl -s http://127.0.0.1:8000/api/assessments/<assessment-id>/report
+```
+
+See `docs/CLIENT_REPORTS.md` for authorization requirements, report contents, and distribution safety.
+
 ## Tests
 
 ```bash
@@ -105,6 +125,7 @@ The HTTP tool test uses a loopback-only server. It does not contact external tar
 - `app/orchestrator.py`: assessment lifecycle and persistence.
 - `app/tools.py`: scope-checked tool implementations.
 - `app/executor.py`: local subprocess and Docker executors.
+- `app/reporting.py`: client-ready Markdown report rendering.
 - `app/api.py`: HTTP API.
 - `web/`: operator dashboard.
 - `tests/`: unit, integration, and API tests.
